@@ -922,6 +922,12 @@ main {
     margin: 0;
 }
 
+.content pre:not(.mermaid-source)::selection,
+.content pre:not(.mermaid-source) *::selection {
+    background: rgba(125, 146, 255, 0.34);
+    color: #f8f8f2;
+}
+
 .content table {
     width: 100%;
     margin: 1.7rem 0;
