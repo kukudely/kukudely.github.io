@@ -1,0 +1,256 @@
+{{ $posts := (where .Site.RegularPages "Section" "posts").ByDate.Reverse }}
+{{ $postBySlug := dict }}
+{{ range $post := $posts }}
+  {{ with $post.File }}
+    {{ $postBySlug = merge $postBySlug (dict .ContentBaseName $post) }}
+  {{ end }}
+{{ end }}
+
+{{ $result := dict }}
+{{ $aiData := hugo.Data.knowledge_map }}
+{{ $aiNodes := slice }}
+{{ if and $aiData $aiData.nodes (gt (len $posts) 0) }}
+  {{ range $aiData.nodes }}
+    {{ $nodeID := .id }}
+    {{ $pages := slice }}
+    {{ $seenSlugs := slice }}
+    {{ range $slug := (.posts | default slice) }}
+      {{ if not (in $seenSlugs $slug) }}
+        {{ with index $postBySlug $slug }}
+          {{ $pages = $pages | append . }}
+          {{ $seenSlugs = $seenSlugs | append $slug }}
+        {{ end }}
+      {{ end }}
+    {{ end }}
+    {{ if gt (len $pages) 0 }}
+      {{ $pages = sort $pages "Date" "desc" }}
+      {{ $latest := index $pages 0 }}
+      {{ $title := .title | default $nodeID }}
+      {{ $rank := printf "%010d-%012d-%s" (len $pages) $latest.Date.Unix $title }}
+      {{ $aiNodes = $aiNodes | append (dict
+        "ID" $nodeID
+        "Name" $title
+        "Summary" (.summary | default "")
+        "URL" (printf "%s%s/" ("topics/" | relURL) $nodeID)
+        "Count" (len $pages)
+        "Pages" $pages
+        "Latest" $latest
+        "Rank" $rank
+        "IsFallback" false
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+
+{{ if gt (len $aiNodes) 0 }}
+  {{ $aiNodes = sort $aiNodes "Rank" "desc" }}
+  {{ $nodes := $aiNodes }}
+  {{ $covered := slice }}
+  {{ range $nodes }}{{ $covered = union $covered .Pages }}{{ end }}
+  {{ $uncovered := complement $covered $posts }}
+  {{ range $uncovered }}
+    {{ $slug := .Title }}
+    {{ with .File }}{{ $slug = .ContentBaseName }}{{ end }}
+    {{ $nodes = $nodes | append (dict
+      "ID" (printf "post-%s" $slug)
+      "Name" .Title
+      "Summary" (.Description | default "")
+      "URL" .RelPermalink
+      "Count" 1
+      "Pages" (slice .)
+      "Latest" .
+      "Rank" (printf "%010d-%012d-%s" 1 .Date.Unix .Title)
+      "IsFallback" true
+    ) }}
+    {{ $covered = union $covered (slice .) }}
+  {{ end }}
+
+  {{ $nodeByID := dict }}
+  {{ $postTopics := dict }}
+  {{ range $node := $nodes }}
+    {{ $nodeByID = merge $nodeByID (dict $node.ID $node) }}
+    {{ if not $node.IsFallback }}
+      {{ range $page := $node.Pages }}
+        {{ $existing := index $postTopics $page.RelPermalink | default slice }}
+        {{ $postTopics = merge $postTopics (dict $page.RelPermalink ($existing | append $node)) }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+
+  {{ $edges := slice }}
+  {{ $seenEdges := slice }}
+  {{ $nodeEdges := dict }}
+  {{ range ($aiData.edges | default slice) }}
+    {{ $fromID := .from }}
+    {{ $toID := .to }}
+    {{ $fromNode := index $nodeByID $fromID }}
+    {{ $toNode := index $nodeByID $toID }}
+    {{ if and $fromNode $toNode (ne $fromID $toID) }}
+      {{ $pairKey := delimit (sort (slice $fromID $toID)) "|" }}
+      {{ if not (in $seenEdges $pairKey) }}
+        {{ $endpointPages := union $fromNode.Pages $toNode.Pages }}
+        {{ $evidencePages := slice }}
+        {{ range (.evidence_posts | default slice) }}
+          {{ with index $postBySlug . }}
+            {{ if in $endpointPages . }}
+              {{ $evidencePages = union $evidencePages (slice .) }}
+            {{ end }}
+          {{ end }}
+        {{ end }}
+        {{ $sharedPages := intersect $fromNode.Pages $toNode.Pages }}
+        {{ if or (gt (len $evidencePages) 0) (gt (len $sharedPages) 0) }}
+          {{ if eq (len $evidencePages) 0 }}{{ $evidencePages = $sharedPages }}{{ end }}
+          {{ $reason := .reason | default "" }}
+          {{ $seenEdges = $seenEdges | append $pairKey }}
+          {{ $edges = $edges | append (dict
+            "FromID" $fromID
+            "ToID" $toID
+            "FromName" $fromNode.Name
+            "ToName" $toNode.Name
+            "FromURL" $fromNode.URL
+            "ToURL" $toNode.URL
+            "Reason" $reason
+            "EvidencePages" $evidencePages
+          ) }}
+          {{ $fromNeighbors := index $nodeEdges $fromID | default slice }}
+          {{ $fromNeighbors = $fromNeighbors | append (dict "ID" $toID "Name" $toNode.Name "URL" $toNode.URL "Count" $toNode.Count "Reason" $reason) }}
+          {{ $nodeEdges = merge $nodeEdges (dict $fromID $fromNeighbors) }}
+          {{ $toNeighbors := index $nodeEdges $toID | default slice }}
+          {{ $toNeighbors = $toNeighbors | append (dict "ID" $fromID "Name" $fromNode.Name "URL" $fromNode.URL "Count" $fromNode.Count "Reason" $reason) }}
+          {{ $nodeEdges = merge $nodeEdges (dict $toID $toNeighbors) }}
+        {{ end }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+
+  {{ $result = dict
+    "Mode" "ai"
+    "Posts" $posts
+    "Topics" $aiNodes
+    "Nodes" $nodes
+    "NodeByID" $nodeByID
+    "Edges" $edges
+    "NodeEdges" $nodeEdges
+    "Covered" $covered
+    "PostTopics" $postTopics
+    "AllTopicsURL" ("topics/" | relURL)
+    "GeneratedAt" ($aiData.generated_at | default "")
+    "MapSummary" ($aiData.summary | default "")
+  }}
+{{ else }}
+  {{ $excluded := apply (.Site.Params.home.graphExcludeTags | default slice) "lower" "." }}
+  {{ $primaryCounts := dict }}
+  {{ range $posts }}
+    {{ range .GetTerms "tags" }}
+      {{ if not (in $excluded (lower .Title)) }}
+        {{ $primaryCounts = merge $primaryCounts (dict .Title (add (index $primaryCounts .Title | default 0) 1)) }}
+        {{ break }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+  {{ $topics := slice }}
+  {{ range .Site.Taxonomies.tags.Alphabetical }}
+    {{ $articles := intersect .Pages $posts }}
+    {{ if $articles }}
+      {{ $articles = sort $articles "Date" "desc" }}
+      {{ $latest := index $articles 0 }}
+      {{ $rank := printf "%010d-%012d-%s" (len $articles) $latest.Date.Unix .Page.Title }}
+      {{ $coverageRank := printf "%010d-%010d-%012d-%s" (len $articles) (index $primaryCounts .Page.Title | default 0) $latest.Date.Unix .Page.Title }}
+      {{ $topics = $topics | append (dict
+        "ID" (.Page.Title | urlize)
+        "Name" .Page.Title
+        "Summary" ""
+        "URL" .Page.RelPermalink
+        "Count" (len $articles)
+        "Pages" $articles
+        "Latest" $latest
+        "Rank" $rank
+        "CoverageRank" $coverageRank
+        "IsFallback" false
+      ) }}
+    {{ end }}
+  {{ end }}
+  {{ $topics = sort $topics "Rank" "desc" }}
+
+  {{ $candidates := slice }}
+  {{ range sort $topics "CoverageRank" "desc" }}
+    {{ if not (in $excluded (lower .Name)) }}{{ $candidates = $candidates | append . }}{{ end }}
+  {{ end }}
+  {{ $selected := slice }}
+  {{ $selectedNames := slice }}
+  {{ $uncovered := $posts }}
+  {{ range $posts }}
+    {{ $best := dict }}
+    {{ $gain := 0 }}
+    {{ range $candidates }}
+      {{ if not (in $selectedNames .Name) }}
+        {{ $newCount := len (intersect .Pages $uncovered) }}
+        {{ if gt $newCount $gain }}
+          {{ $best = . }}
+          {{ $gain = $newCount }}
+        {{ end }}
+      {{ end }}
+    {{ end }}
+    {{ if eq $gain 0 }}{{ break }}{{ end }}
+    {{ $selected = $selected | append $best }}
+    {{ $selectedNames = $selectedNames | append $best.Name }}
+    {{ $uncovered = complement $best.Pages $uncovered }}
+  {{ end }}
+  {{ range $uncovered }}
+    {{ $selected = $selected | append (dict
+      "ID" (printf "post-%s" (.Title | urlize))
+      "Name" .Title
+      "Summary" (.Description | default "")
+      "URL" .RelPermalink
+      "Count" 1
+      "Pages" (slice .)
+      "Latest" .
+      "IsFallback" true
+    ) }}
+  {{ end }}
+  {{ range $candidates }}
+    {{ if and (lt (len $selected) 6) (not (in $selectedNames .Name)) }}
+      {{ $selected = $selected | append . }}
+      {{ $selectedNames = $selectedNames | append .Name }}
+    {{ end }}
+  {{ end }}
+
+  {{ $covered := slice }}
+  {{ range $selected }}{{ $covered = union $covered .Pages }}{{ end }}
+
+  {{ $edges := slice }}
+  {{ range $i, $topic := $selected }}
+    {{ range $j, $other := $selected }}
+      {{ if and (gt $j $i) (intersect $topic.Pages $other.Pages) }}
+        {{ $edges = $edges | append (dict
+          "FromID" $topic.ID
+          "ToID" $other.ID
+          "FromName" $topic.Name
+          "ToName" $other.Name
+          "FromURL" $topic.URL
+          "ToURL" $other.URL
+          "Reason" ""
+          "EvidencePages" (intersect $topic.Pages $other.Pages)
+        ) }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+
+  {{ $result = dict
+    "Mode" "tags"
+    "Posts" $posts
+    "Topics" $topics
+    "Nodes" $selected
+    "NodeByID" dict
+    "Edges" $edges
+    "NodeEdges" dict
+    "Covered" $covered
+    "PostTopics" dict
+    "Excluded" $excluded
+    "AllTopicsURL" ("tags/" | relURL)
+    "GeneratedAt" ""
+    "MapSummary" ""
+  }}
+{{ end }}
+
+{{ return $result }}

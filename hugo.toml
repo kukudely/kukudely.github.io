@@ -9,7 +9,7 @@ theme = 'kukudely'
   ordered = false
 
 [params.home]
-  # 宽泛栏目和问候标签保留在主题统计中，星图优先展示具体知识点。
+  # 未提供 data/knowledge_map.json 时回退到标签星图，宽泛栏目和问候标签在回退模式下过滤。
   graphExcludeTags = ['LeetCode', '算法', 'hello']
 
 [menu]

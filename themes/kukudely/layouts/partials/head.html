@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} — {{ .Site.Title }}{{ end }}</title>
+<title>{{ if .IsHome }}{{ .Site.Title }}{{ else if and .IsSection (eq .Section "topics") }}知识主题 — {{ .Site.Title }}{{ else }}{{ .Title }} — {{ .Site.Title }}{{ end }}</title>
 
 <script>
   (() => {
@@ -15,6 +15,10 @@
 {{ if and .IsPage (eq .Section "posts") }}
 {{ $postStyle := resources.Get "css/post.css" | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $postStyle.RelPermalink }}">
+{{ end }}
+{{ if eq .Section "topics" }}
+{{ $topicsStyle := resources.Get "css/topics.css" | minify | fingerprint }}
+<link rel="stylesheet" href="{{ $topicsStyle.RelPermalink }}">
 {{ end }}
 {{ if .IsHome }}
 <link rel="stylesheet" href="{{ "fonts/fonts.css" | relURL }}">

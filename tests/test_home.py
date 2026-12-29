@@ -1,14 +1,18 @@
 """Build isolated Hugo fixtures: HUGO_BIN=/path/to/hugo python -m unittest discover -s tests."""
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import validate_knowledge_map
 
 
 class HomeParser(HTMLParser):
@@ -18,6 +22,7 @@ class HomeParser(HTMLParser):
         self.nodes = {}
         self.edges = set()
         self.coverage = {}
+        self.mode = None
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
@@ -29,6 +34,7 @@ class HomeParser(HTMLParser):
         if "data-from" in attrs:
             self.edges.add(frozenset((attrs["data-from"], attrs["data-to"])))
         if "data-map-posts" in attrs:
+            self.mode = attrs.get("data-map-mode")
             self.coverage = {
                 "posts": int(attrs["data-map-posts"]),
                 "covered": int(attrs["data-map-covered"]),
@@ -36,21 +42,30 @@ class HomeParser(HTMLParser):
 
 
 class HomeBuildTest(unittest.TestCase):
-    def build_home(self, articles, config=""):
-        with tempfile.TemporaryDirectory(prefix="hugo-home-") as temp:
-            root = Path(temp)
-            shutil.copytree(ROOT / "themes", root / "themes")
-            (root / "hugo.toml").write_text(
-                'baseURL = "https://example.org/"\ntheme = "kukudely"\n' + config, encoding="utf-8")
-            for name, metadata in articles.items():
-                path = root / "content" / f"{name}.md"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(f'+++\ntitle = "{name}"\n{metadata}\n+++\nExample body.\n', encoding="utf-8")
-            result = subprocess.run(
-                [os.environ.get("HUGO_BIN", "hugo"), "--source", str(root)],
-                capture_output=True, text=True, encoding="utf-8")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return HomeParser((root / "public/index.html").read_text(encoding="utf-8"))
+    def build_site(self, articles, config="", knowledge_map=None):
+        temp = tempfile.TemporaryDirectory(prefix="hugo-home-")
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        shutil.copytree(ROOT / "themes", root / "themes")
+        (root / "hugo.toml").write_text(
+            'baseURL = "https://example.org/"\ntheme = "kukudely"\n' + config, encoding="utf-8")
+        if knowledge_map is not None:
+            (root / "data").mkdir(parents=True, exist_ok=True)
+            (root / "data/knowledge_map.json").write_text(
+                json.dumps(knowledge_map, ensure_ascii=False, indent=2), encoding="utf-8")
+        for name, metadata in articles.items():
+            path = root / "content" / f"{name}.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f'+++\ntitle = "{name}"\n{metadata}\n+++\nExample body.\n', encoding="utf-8")
+        result = subprocess.run(
+            [os.environ.get("HUGO_BIN", "hugo"), "--source", str(root)],
+            capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return root, HomeParser((root / "public/index.html").read_text(encoding="utf-8"))
+
+    def build_home(self, articles, config="", knowledge_map=None):
+        _, home = self.build_site(articles, config=config, knowledge_map=knowledge_map)
+        return home
 
     def test_counts_and_connections_only_use_published_posts(self):
         home = self.build_home({
@@ -125,6 +140,83 @@ class HomeBuildTest(unittest.TestCase):
         self.assertEqual(set(home.nodes), {"Hugo"})
         self.assertEqual(home.stats, {"posts": 1, "topics": 2})
         self.assertEqual(home.coverage, {"posts": 1, "covered": 1})
+
+    def test_ai_knowledge_map_builds_topic_pages_and_filters_unpublished(self):
+        root, home = self.build_site(
+            {
+                "posts/api": 'date = "2026-01-01"',
+                "posts/agent": 'date = "2026-01-02"',
+                "posts/db": 'date = "2026-01-03"',
+                "posts/draft": 'draft = true\ndate = "2026-01-04"',
+                "posts/future": 'date = "2099-01-01"',
+            },
+            knowledge_map={
+                "version": 1,
+                "generated_at": "2026-12-29",
+                "summary": "AI 主题测试",
+                "nodes": [
+                    {"id": "llm-api", "title": "大模型 API", "summary": "接口适配", "posts": ["api", "draft"]},
+                    {"id": "agent-ctx", "title": "Agent 上下文", "summary": "长任务上下文", "posts": ["agent"]},
+                    {"id": "db-lock", "title": "数据库并发", "summary": "索引锁", "posts": ["db"]},
+                    {"id": "ghost", "title": "未发布主题", "summary": "应被过滤", "posts": ["draft", "future"]},
+                ],
+                "edges": [
+                    {
+                        "from": "llm-api",
+                        "to": "agent-ctx",
+                        "reason": "共享工具调用链路",
+                        "evidence_posts": ["api", "agent"],
+                    },
+                    {
+                        "from": "llm-api",
+                        "to": "db-lock",
+                        "reason": "无有效依据的边应被忽略",
+                        "evidence_posts": ["draft"],
+                    },
+                ],
+            },
+        )
+        self.assertEqual(home.mode, "ai")
+        self.assertEqual(home.stats, {"posts": 3, "topics": 3})
+        self.assertEqual(home.coverage, {"posts": 3, "covered": 3})
+        self.assertEqual(
+            home.nodes,
+            {
+                "大模型 API": "/topics/llm-api/",
+                "Agent 上下文": "/topics/agent-ctx/",
+                "数据库并发": "/topics/db-lock/",
+            },
+        )
+        self.assertEqual(home.edges, {frozenset(("大模型 API", "Agent 上下文"))})
+        self.assertTrue((root / "public/topics/index.html").exists())
+        topic_html = (root / "public/topics/llm-api/index.html").read_text(encoding="utf-8")
+        self.assertIn("大模型 API", topic_html)
+        self.assertIn("共享工具调用链路", topic_html)
+        self.assertNotIn("posts/draft", topic_html)
+
+    def test_ai_knowledge_map_keeps_uncovered_posts_reachable(self):
+        home = self.build_home(
+            {
+                "posts/covered": 'date = "2026-01-01"',
+                "posts/new-post": 'date = "2026-01-02"',
+            },
+            knowledge_map={
+                "version": 1,
+                "generated_at": "2026-12-29",
+                "nodes": [
+                    {"id": "core", "title": "核心主题", "summary": "已有主题", "posts": ["covered"]},
+                ],
+                "edges": [],
+            },
+        )
+        self.assertEqual(home.mode, "ai")
+        self.assertEqual(home.stats, {"posts": 2, "topics": 1})
+        self.assertEqual(home.coverage, {"posts": 2, "covered": 2})
+        self.assertEqual(home.nodes["核心主题"], "/topics/core/")
+        self.assertEqual(home.nodes["posts/new-post"], "/posts/new-post/")
+
+    def test_repo_knowledge_map_matches_published_posts(self):
+        self.assertEqual(validate_knowledge_map.validate(), [])
 
 
 if __name__ == "__main__":

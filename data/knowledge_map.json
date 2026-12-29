@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-29",
+  "summary": "基于全站已发布文章内容梳理的主题脉络，记录各知识方向的聚合与跨主题关联。",
+  "nodes": [
+    {
+      "id": "two-pointers",
+      "title": "双指针与数组",
+      "summary": "通过左右边界收缩、原地分区与排序去重，将数组搜索与区间计算收敛到线性或近线性复杂度。",
+      "posts": [
+        "trapping-rain-water",
+        "3sum",
+        "container-with-most-water",
+        "move-zeroes"
+      ]
+    },
+    {
+      "id": "hash-and-window",
+      "title": "哈希与滑动窗口",
+      "summary": "利用哈希表记录元素状态，并结合滑动窗口动态维护区间约束，在单次扫描内完成配对、查重与最长区间统计。",
+      "posts": [
+        "two-sum",
+        "longest-substring-without-repeating-characters",
+        "longest-consecutive-sequence"
+      ]
+    },
+    {
+      "id": "llm-api",
+      "title": "大模型 API",
+      "summary": "对比主流大模型接口在消息协议、工具调用、流式事件、思考强度参数与跨轮状态回传上的设计差异与网关适配实践。",
+      "posts": [
+        "llm-reasoning-effort-parameters",
+        "llm-protocol-conversion"
+      ]
+    },
+    {
+      "id": "agent-context",
+      "title": "Agent 上下文",
+      "summary": "拆解 Codex 与 Pi 等编程 Agent 在长任务中的会话投影、Token 预算、上下文压缩检查点与溢出恢复机制。",
+      "posts": [
+        "pi-context-management",
+        "codex-context-management"
+      ]
+    },
+    {
+      "id": "database-concurrency",
+      "title": "数据库与并发",
+      "summary": "结合高频统计写入故障，剖析 InnoDB 索引锁、批量 UPSERT 冲突路径、隔离级别选择与完整事务重试方法。",
+      "posts": [
+        "mysql-deadlock-upsert"
+      ]
+    },
+    {
+      "id": "site-notes",
+      "title": "站点随笔",
+      "summary": "记录个人知识花园基于 Hugo 搭建与持续演进的起点笔记。",
+      "posts": [
+        "hello-world"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "llm-api",
+      "to": "agent-context",
+      "reason": "Agent 组装模型请求、承接工具调用循环并回传推理状态时，直接受上游模型 API 协议、思考参数与上下文窗口边界约束。",
+      "evidence_posts": [
+        "llm-protocol-conversion",
+        "llm-reasoning-effort-parameters",
+        "codex-context-management",
+        "pi-context-management"
+      ]
+    },
+    {
+      "from": "two-pointers",
+      "to": "hash-and-window",
+      "reason": "同属 Go 算法练习脉络，滑动窗口通过同向双指针维护区间边界，并配合哈希表记录窗口内的元素状态。",
+      "evidence_posts": [
+        "longest-substring-without-repeating-characters",
+        "two-sum",
+        "move-zeroes",
+        "3sum"
+      ]
+    }
+  ]
+}

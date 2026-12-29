@@ -1,0 +1,46 @@
+{{ define "main" }}
+{{ $map := partial "resolve-knowledge-map.html" . }}
+<div class="container topics-page">
+  <header class="topics-header">
+    <p class="topics-eyebrow">Knowledge Map · Topics</p>
+    <h1>知识主题</h1>
+    {{ with $map.MapSummary }}<p class="topics-lead">{{ . }}</p>{{ end }}
+    <p class="topics-meta">
+      共 <strong>{{ len $map.Topics }}</strong> 个主题，覆盖 <strong>{{ len $map.Covered }}</strong> / {{ len $map.Posts }} 篇已发布文章
+      {{ with $map.GeneratedAt }} · 更新于 <time datetime="{{ . }}">{{ . }}</time>{{ end }}
+    </p>
+  </header>
+
+  <div class="topics-grid">
+    {{ range $topic := $map.Topics }}
+    {{ $neighbors := index $map.NodeEdges $topic.ID | default slice }}
+    <article class="topic-card">
+      <div class="topic-card-heading">
+        <h2><a href="{{ $topic.URL }}">{{ $topic.Name }}</a></h2>
+        <span class="topic-count">{{ printf "%02d" $topic.Count }} 篇</span>
+      </div>
+      {{ with $topic.Summary }}<p class="topic-summary">{{ . }}</p>{{ end }}
+      <ul class="topic-posts">
+        {{ range $topic.Pages }}
+        <li>
+          <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+          <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+        </li>
+        {{ end }}
+      </ul>
+      {{ if gt (len $neighbors) 0 }}
+      <div class="topic-relations">
+        <span>关联主题</span>
+        {{ range $neighbors }}<a href="{{ .URL }}">{{ .Name }}</a>{{ end }}
+      </div>
+      {{ end }}
+    </article>
+    {{ end }}
+  </div>
+
+  <footer class="topics-footer">
+    <a class="back" href="{{ .Site.BaseURL }}">← 返回首页</a>
+    <a class="topics-tags-link" href="{{ "tags/" | relURL }}">按标签浏览 ↗</a>
+  </footer>
+</div>
+{{ end }}

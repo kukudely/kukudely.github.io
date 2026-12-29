@@ -1,0 +1,57 @@
+{{ define "main" }}
+{{ $map := partial "resolve-knowledge-map.html" . }}
+{{ $topicID := .Params.topic_id }}
+{{ $node := index $map.NodeByID $topicID }}
+{{ $neighbors := index $map.NodeEdges $topicID | default slice }}
+<div class="container topics-page topic-detail-page">
+  <p class="topic-breadcrumb">
+    <a href="{{ $map.AllTopicsURL }}">← 全部主题</a>
+  </p>
+  <header class="topics-header">
+    <p class="topics-eyebrow">Knowledge Topic</p>
+    <h1>{{ if $node }}{{ $node.Name }}{{ else }}{{ .Title }}{{ end }}</h1>
+    {{ with ($node.Summary | default .Params.summary) }}<p class="topics-lead">{{ . }}</p>{{ end }}
+    {{ if $node }}
+    <p class="topics-meta">收录 <strong>{{ $node.Count }}</strong> 篇文章</p>
+    {{ end }}
+  </header>
+
+  {{ if gt (len $neighbors) 0 }}
+  <section class="topic-connections" aria-labelledby="topic-connections-heading">
+    <h2 id="topic-connections-heading">关联主题</h2>
+    <ul class="topic-connection-list">
+      {{ range $neighbors }}
+      <li>
+        <a class="topic-connection-link" href="{{ .URL }}">{{ .Name }} <span>{{ .Count }} 篇 ↗</span></a>
+        {{ with .Reason }}<p>{{ . }}</p>{{ end }}
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+
+  <section class="topic-article-section" aria-labelledby="topic-articles-heading">
+    <h2 id="topic-articles-heading">收录文章</h2>
+    {{ if and $node (gt (len $node.Pages) 0) }}
+    <div class="topic-article-list">
+      {{ range $node.Pages }}
+      <article class="topic-article-item">
+        <div class="topic-article-heading">
+          <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
+          <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+        </div>
+        {{ with .Description }}<p>{{ . }}</p>{{ end }}
+      </article>
+      {{ end }}
+    </div>
+    {{ else }}
+    <p class="topic-empty">该主题下暂无已发布文章。</p>
+    {{ end }}
+  </section>
+
+  <footer class="topics-footer">
+    <a class="back" href="{{ $map.AllTopicsURL }}">← 全部主题</a>
+    <a class="topics-tags-link" href="{{ .Site.BaseURL }}">返回首页 ↗</a>
+  </footer>
+</div>
+{{ end }}

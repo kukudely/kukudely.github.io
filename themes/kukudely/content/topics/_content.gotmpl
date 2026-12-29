@@ -1,0 +1,15 @@
+{{ with hugo.Data.knowledge_map }}
+  {{ range .nodes }}
+    {{ if .id }}
+      {{ $.AddPage (dict
+        "kind" "page"
+        "path" .id
+        "title" (.title | default .id)
+        "params" (dict
+          "topic_id" .id
+          "summary" (.summary | default "")
+        )
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
