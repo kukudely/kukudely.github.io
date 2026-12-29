@@ -21,3 +21,9 @@
 - 每个节点应有简短中文标题（建议 4–7 字以兼顾移动端可读性）、一句话主题摘要及对应文章 slug 列表，并通过 Content Adapter 自动生成 `/topics/<id>/` 主题页，同时保留 `/topics/` 全部主题入口。
 - 连线须反映文章内容之间真实的知识关联，并在 `reason` 与 `evidence_posts` 中写明依据；不得添加缺乏文章依据的牵强连线。
 - 每次更新后运行 `python scripts/validate_knowledge_map.py`、`hugo --minify` 与 `python -m unittest discover -s tests`，核对文章总数、100% 主题覆盖、节点链接、连线及桌面/移动端可读性。
+
+## 刷题练习模板
+
+- `leetcode/` 目录在远程仓库保留空白练习模板与测试用例，本地刷题填写的代码（`leetcode/hot100/*/solution.go` 与 `types.go`）默认忽略，不纳入常规提交。
+- 新环境克隆仓库后，可执行 `git ls-files 'leetcode/hot100/*/solution.go' 'leetcode/hot100/*/types.go' | xargs git update-index --skip-worktree`（PowerShell 下用 `ForEach-Object { git update-index --skip-worktree -- $_ }`）在本地屏蔽练习改动。
+- 仅在明确需要调整模板骨架本身时，临时通过 `--no-skip-worktree` 取消标记后再提交。
